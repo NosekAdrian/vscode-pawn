@@ -8,12 +8,11 @@ import {
   Position,
   ParameterInformation,
   CompletionParams,
-  MarkupContent,
-  MarkupKind,
 } from "vscode-languageserver";
 import { findFunctionIdentifier, positionToIndex, findIdentifierAtCursor, isPawnExt } from "./common";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { connection } from "./server";
+import { formatDoc, markdown } from "./doc";
 import * as fs from "fs";
 import * as url from "url";
 import * as path from "path";
@@ -36,7 +35,7 @@ export const resetAutocompletes = () => {
 };
 
 export const parseDefine = (textDocument: TextDocument) => {
-  const regexDefine = /^(\s*)#define\s+([^\s()]{1,})\s+([^\s]{1,})$/gm;
+  const regexDefine = /^(\s*)#define\s+([^\s()]{1,})\s+(\S.*?)\s*$/gm;
   const content = textDocument.getText();
   const splitContent = content.split("\n");
   let excempt = 0;
@@ -61,7 +60,7 @@ export const parseDefine = (textDocument: TextDocument) => {
             label: func,
             kind: CompletionItemKind.Text,
             insertText: func,
-            documentation: `${func} ${arg}`,
+            documentation: markdown("```pawn\n#define " + func + " " + arg + "\n```"),
           };
           const newDef: Definition = Location.create(textDocument.uri, {
             start: { line: index, character: m.input.indexOf(func) },
@@ -121,7 +120,7 @@ export const parseFuncsDefines = (textDocument: TextDocument) => {
                   doc = splitContent[index];
                 } else if (inNum < index) {
                   while (inNum < index) {
-                    doc += splitContent[inNum] + "\n\n";
+                    doc += splitContent[inNum] + "\n";
                     inNum++;
                   }
                 }
@@ -129,12 +128,12 @@ export const parseFuncsDefines = (textDocument: TextDocument) => {
               }
             }
           }
-          doc = doc.replace("/*", "").replace("*/", "").trim();
+          doc = formatDoc(doc);
           const newSnip: CompletionItem = {
             label: func + "(" + args + ")",
             kind: CompletionItemKind.Function,
             insertText: func + "(" + args + ")",
-            documentation: doc,
+            documentation: markdown(doc),
           };
           const newDef: Definition = Location.create(textDocument.uri, {
             start: { line: index, character: m.input.indexOf(args) },
@@ -240,7 +239,7 @@ export const parseCustomSnip = (textDocument: TextDocument) => {
                   doc = splitContent[index];
                 } else if (inNum < index) {
                   while (inNum < index) {
-                    doc += splitContent[inNum] + "\n\n";
+                    doc += splitContent[inNum] + "\n";
                     inNum++;
                   }
                 }
@@ -248,12 +247,12 @@ export const parseCustomSnip = (textDocument: TextDocument) => {
               }
             }
           }
-          doc = doc.replace("/*", "").replace("*/", "").trim();
+          doc = formatDoc(doc);
           const newSnip: CompletionItem = {
             label: func + "(" + args + ")",
             kind: CompletionItemKind.Function,
             insertText: func + "(" + args + ")",
-            documentation: doc,
+            documentation: markdown(doc),
           };
           const newDef: Definition = Location.create(textDocument.uri, {
             start: { line: index, character: m.input.indexOf(func) },
@@ -324,7 +323,7 @@ export const parseFuncs = (textDocument: TextDocument) => {
                   doc = splitContent[index];
                 } else if (inNum < index) {
                   while (inNum < index) {
-                    doc += splitContent[inNum] + "\n\n";
+                    doc += splitContent[inNum] + "\n";
                     inNum++;
                   }
                 }
@@ -332,13 +331,13 @@ export const parseFuncs = (textDocument: TextDocument) => {
               }
             }
           }
-          doc = doc.replace("/*", "").replace("*/", "").trim();
+          doc = formatDoc(doc);
           const noTagFunc = func.replace(/^[^:]*:/gm, "");
           const newSnip: CompletionItem = {
             label: func + "(" + args + ")",
             kind: CompletionItemKind.Function,
             insertText: noTagFunc,
-            documentation: doc,
+            documentation: markdown(doc),
           };
           const newDef: Definition = Location.create(textDocument.uri, {
             start: { line: index, character: m.input.indexOf(noTagFunc) },
@@ -416,7 +415,7 @@ export const parseForward = (textDocument: TextDocument) => {
                   doc = splitContent[index];
                 } else if (inNum < index) {
                   while (inNum < index) {
-                    doc += splitContent[inNum] + "\n\n";
+                    doc += splitContent[inNum] + "\n";
                     inNum++;
                   }
                 }
@@ -424,13 +423,13 @@ export const parseForward = (textDocument: TextDocument) => {
               }
             }
           }
-          doc = doc.replace("/*", "").replace("*/", "").trim();
+          doc = formatDoc(doc);
           const noTagFunc = func.replace(/^[^:]*:/gm, "");
           const newSnip: CompletionItem = {
             label: func + "(" + args + ")",
             kind: CompletionItemKind.Function,
             insertText: func + "(" + args + ")",
-            documentation: doc,
+            documentation: markdown(doc),
           };
           const newDef: Definition = Location.create(textDocument.uri, {
             start: { line: index, character: m.input.indexOf(noTagFunc) },
@@ -503,7 +502,7 @@ export const parseFuncsNonPrefix = (textDocument: TextDocument) => {
                   doc = splitContent[index];
                 } else if (inNum < index) {
                   while (inNum < index) {
-                    doc += splitContent[inNum] + "\n\n";
+                    doc += splitContent[inNum] + "\n";
                     inNum++;
                   }
                 }
@@ -511,13 +510,13 @@ export const parseFuncsNonPrefix = (textDocument: TextDocument) => {
               }
             }
           }
-          doc = doc.replace("/*", "").replace("*/", "").trim();
+          doc = formatDoc(doc);
           const noTagFunc = func.replace(/^[^:]*:/gm, "");
           const newSnip: CompletionItem = {
             label: func + "(" + args + ")",
             kind: CompletionItemKind.Function,
             insertText: noTagFunc,
-            documentation: doc,
+            documentation: markdown(doc),
           };
           const newDef: Definition = Location.create(textDocument.uri, {
             start: { line: index, character: m.input.indexOf(noTagFunc) },
@@ -594,7 +593,7 @@ export const parseNatives = (textDocument: TextDocument) => {
                   doc = splitContent[index];
                 } else if (inNum < index) {
                   while (inNum < index) {
-                    doc += splitContent[inNum] + "\n\n";
+                    doc += splitContent[inNum] + "\n";
                     inNum++;
                   }
                 }
@@ -602,13 +601,13 @@ export const parseNatives = (textDocument: TextDocument) => {
               }
             }
           }
-          doc = doc.replace("/*", "").replace("*/", "").trim();
+          doc = formatDoc(doc);
           const noTagFunc = func.replace(/^[^:]*:/gm, "");
           const newSnip: CompletionItem = {
             label: func + "(" + args + ")",
             kind: CompletionItemKind.Function,
             insertText: noTagFunc,
-            documentation: doc,
+            documentation: markdown(doc),
           };
           const newDef: Definition = Location.create(textDocument.uri, {
             start: { line: index, character: m.input.indexOf(noTagFunc) },
@@ -784,18 +783,13 @@ export const doHover = (document: TextDocument, position: Position): Hover | und
   if (result.identifier.length === 0) return undefined;
   const snip = pawnFuncCollection.get(result.identifier);
   if (snip === undefined) return undefined;
-  const markdown: MarkupContent = {
-    kind: MarkupKind.Markdown,
-    value: [
-      "```pawn",
-      snip.completion.label !== undefined && snip.completion.label,
-      "```",
-      "---",
-      snip.completion.documentation !== undefined && snip.completion.documentation.toString(),
-    ].join("\n"),
-  };
+  const documentation = snip.completion.documentation;
+  const doc = typeof documentation === "string" ? documentation : documentation?.value ?? "";
+  // The documentation of a #define already shows its name and value.
+  const parts = snip.type === "macrodefine" ? [doc] : ["```pawn\n" + snip.completion.label + "\n```"];
+  if (snip.type !== "macrodefine" && doc !== "") parts.push("---", doc);
   return {
-    contents: markdown,
+    contents: markdown(parts.join("\n")),
   };
 };
 
