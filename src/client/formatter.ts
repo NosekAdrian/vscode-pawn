@@ -70,6 +70,7 @@ const formatPawn = async (content: string) => {
   const original = content;
   const brace_style = vscode.workspace.getConfiguration().get("pawn.language.brace_style") as
     | "Allman"
+    | "Attach"
     | "K&R"
     | "Stroustrup"
     | "Google"
@@ -88,7 +89,19 @@ const formatPawn = async (content: string) => {
     else return "allman";
   };
 
-  const formatterConfig = [
+  // "Attach" only fixes indentation (tabs) and brace placement; alignment and spacing stay as written.
+  const attachConfig = [
+    "--style=attach",
+    "--indent=force-tab",
+    "--indent-switches",
+    "--indent-col1-comments",
+    "--indent-after-parens",
+    "--keep-one-line-blocks",
+    "--keep-one-line-statements",
+    "--attach-return-type",
+  ];
+
+  const defaultConfig = [
     `--style=${style()}`,
     "--indent-switches",
     "--indent-preproc-define",
@@ -102,6 +115,7 @@ const formatPawn = async (content: string) => {
     "--attach-return-type",
   ];
 
+  const formatterConfig = brace_style === "Attach" ? attachConfig : defaultConfig;
   content = await loadAstyle()(content, formatterConfig.join(" "));
   for (const key in afterFix) {
     const element = afterFix[key];
