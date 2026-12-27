@@ -1,5 +1,38 @@
 import * as vscode from "vscode";
-import { format } from "astyle";
+import type { format as astyleFormat } from "astyle";
+
+let format: typeof astyleFormat | undefined;
+
+/**
+ * Loads astyle on first use. Its loader calls fetch() on a file path when streaming
+ * compilation is available, which fails in Node 18+, so streaming is hidden while it loads.
+ */
+const loadAstyle = (): typeof astyleFormat => {
+  if (format === undefined) {
+    const wasm = (globalThis as any).WebAssembly;
+    const streaming = wasm.instantiateStreaming;
+    wasm.instantiateStreaming = undefined;
+    try {
+      format = require("astyle").format as typeof astyleFormat;
+    } finally {
+      wasm.instantiateStreaming = streaming;
+    }
+  }
+  return format;
+};
+
+/** Splits code into tokens without the whitespace between them; strings are kept as they are. */
+const tokenize = (code: string) =>
+  (code.match(/"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|\/\/.*|\/\*[\s\S]*?\*\/|\w+|\S/g) || []).map((token) =>
+    /^\/[/*]/.test(token) ? token.replace(/\s+/g, "") : token
+  );
+
+/** True when both texts differ only in whitespace. */
+const isSameCode = (a: string, b: string) => {
+  const tokensA = tokenize(a);
+  const tokensB = tokenize(b);
+  return tokensA.length === tokensB.length && tokensA.every((token, i) => token === tokensB[i]);
+};
 
 interface RegexCodeFix {
   expr: RegExp;
@@ -30,10 +63,11 @@ const afterFix: RegexCodeFix[] = [
   { expr: /^[ \t]+\/\/pawnd_tag_hash_|^\/\/pawnd_tag_hash_/gm, replacement: "" },
   { expr: /CMD(.*):\r\n(.*)\(/gim, replacement: "CMD$1:$2(" },
   { expr: /CMD(.*):\n(.*)\(/gim, replacement: "CMD$1:$2(" },
-  { expr: /(static|const|new) (.*?):\s+/gm, replacement: "$1 $2:" },
+  { expr: /\b(static|const|new) (\w+):[ \t]+/gm, replacement: "$1 $2:" },
 ];
 
 const formatPawn = async (content: string) => {
+  const original = content;
   const brace_style = vscode.workspace.getConfiguration().get("pawn.language.brace_style") as
     | "Allman"
     | "K&R"
@@ -68,10 +102,14 @@ const formatPawn = async (content: string) => {
     "--attach-return-type",
   ];
 
-  content = await format(content, formatterConfig.join(" "));
+  content = await loadAstyle()(content, formatterConfig.join(" "));
   for (const key in afterFix) {
     const element = afterFix[key];
     content = content.replace(element.expr, element.replacement);
+  }
+  if (!isSameCode(original, content)) {
+    vscode.window.showWarningMessage("Pawn: formatting would change the code, so the file was left as it is.");
+    return original;
   }
   return content;
 };
@@ -86,10 +124,18 @@ const PawnDocumentFormattingEditProvider = {
     return edits;
   },
   async provideDocumentRangeFormattingEdits(document: vscode.TextDocument, range: vscode.Range) {
+    // A fragment alone has no surrounding blocks to take the indentation from, so the whole file
+    // is formatted and only the selected lines are used. That needs lines to stay where they were.
+    const before = document.getText().split(/\r?\n/);
+    const after = (await formatPawn(document.getText())).split(/\r?\n/);
+    if (before.length !== after.length) {
+      vscode.window.showInformationMessage("Pawn: this file needs formatting as a whole (Format Document).");
+      return [];
+    }
     const edits: vscode.TextEdit[] = [];
-    let content = document.getText(range);
-    content = await formatPawn(content);
-    edits.push(new vscode.TextEdit(range, content));
+    for (let line = range.start.line; line <= range.end.line; line++) {
+      if (before[line] !== after[line]) edits.push(new vscode.TextEdit(document.lineAt(line).range, after[line]));
+    }
     return edits;
   },
 };
